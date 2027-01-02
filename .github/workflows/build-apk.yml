@@ -1,4 +1,6 @@
+
 name: Build KernelCake 0.4 APK
+
 on:
   workflow_dispatch:
   push:
@@ -8,49 +10,77 @@ on:
       - "**.xml"
       - "README.md"
       - ".github/workflows/build-apk.yml"
+
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout KernelCake
         uses: actions/checkout@v4
+
       - name: Checkout pinned FuguQuest source (MIT)
         uses: actions/checkout@v4
         with:
           repository: Henry1887/fuguquest
           ref: 48821c972712025c8986f1c6f45310ff3f7053bf
           path: fuguquest-src
-      - uses: actions/setup-java@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
-      - uses: android-actions/setup-android@v3
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools"
+
       - name: Install Android SDK and NDK
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018"
+        run: |
+          sdkmanager "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "ndk;27.2.12479018"
+
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android
+
       - name: Set Android NDK path
-        run: echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
-      - name: Remove unused proprietary Magisk assets from this ADB-root-only build
+        run: |
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+
+      - name: Remove unused proprietary Magisk assets
         working-directory: fuguquest-src/rust/src
         run: |
           python3 - <<'PY'
           from pathlib import Path
           p = Path("assets.rs")
           s = p.read_text()
-          s = s.replace('pub const POSTEX_SH: &[u8] = include_bytes!("../../postex/postex.sh");', 'pub const POSTEX_SH: &[u8] = &[];')
-          s = s.replace('pub const SINGULARITY_SH: &[u8] = include_bytes!("../../postex/assets/singularity_magisk.sh");', 'pub const SINGULARITY_SH: &[u8] = &[];')
-          s = s.replace('pub const SINGULARITY_APK: &[u8] = include_bytes!("../../postex/assets/singularity-Magisk.apk");', 'pub const SINGULARITY_APK: &[u8] = &[];')
+          s = s.replace(
+              'pub const POSTEX_SH: &[u8] = include_bytes!("../../postex/postex.sh");',
+              'pub const POSTEX_SH: &[u8] = &[];'
+          )
+          s = s.replace(
+              'pub const SINGULARITY_SH: &[u8] = include_bytes!("../../postex/assets/singularity_magisk.sh");',
+              'pub const SINGULARITY_SH: &[u8] = &[];'
+          )
+          s = s.replace(
+              'pub const SINGULARITY_APK: &[u8] = include_bytes!("../../postex/assets/singularity-Magisk.apk");',
+              'pub const SINGULARITY_APK: &[u8] = &[];'
+          )
           p.write_text(s)
           PY
+
       - name: Build FuguQuest for Quest ARM64
         working-directory: fuguquest-src/rust
         run: |
           export PATH="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH"
           cargo build --release --target aarch64-linux-android
-      - name: Bundle exact Quest 3 research target
+
+      - name: Bundle Quest 3 research target
         run: |
           mkdir -p app/src/main/assets
           cp fuguquest-src/rust/target/aarch64-linux-android/release/fuguquest app/src/main/assets/fuguquest
@@ -59,18 +89,26 @@ jobs:
           cp fuguquest-src/targets/q3_52433670036000520/usbip-vudc.ko app/src/main/assets/usbip-vudc.ko
           cp fuguquest-src/targets/q3_52433670036000520/init.insmod.cfg app/src/main/assets/init.insmod.cfg
           cp fuguquest-src/LICENSE THIRD_PARTY_FUGUQUEST_LICENSE.txt
-      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
+
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug
-      - uses: actions/upload-artifact@v4
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
         with:
           name: KernelCake-0.4-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
-      - uses: actions/upload-artifact@v4
+
+      - name: Upload source notices
+        uses: actions/upload-artifact@v4
         with:
           name: KernelCake-0.4-source-and-notices
           path: |
             README.md
             THIRD_PARTY_FUGUQUEST_LICENSE.txt
+            THIRD_PARTY_NOTICES.md
