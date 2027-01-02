@@ -32,7 +32,7 @@ jobs:
           gradle-version: '8.9'
 
       - name: Extract KernelCake source
-        run: unzip -o KernelCake-v0.3.1-source.zip -d KernelCake
+        run: unzip -o KernelCake-v0.4-source.zip -d KernelCake
 
       - name: Build APK
         working-directory: KernelCake
